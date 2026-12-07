@@ -1219,7 +1219,11 @@ If the status of the node has changed via a certain command, the entire command 
 
 # Changelog
 
-### v5.2.1 (latest)
+### v5.2.2 (latest)
+
+* Lights, sensors and switches no longer go silent after the bridge restarts, for example for a firmware update. A bridge that is still starting up can list a device without its lights or sensors, and HueMagic dropped all of their later events without a word until Node-RED was restarted. An event of a resource HueMagic does not know now makes it read all resources of the bridge again, at most once a minute ([#459](https://github.com/Foddy/node-red-contrib-huemagic/issues/459)) (thx @nlanfran)
+
+### v5.2.1
 
 **Fixes**
 

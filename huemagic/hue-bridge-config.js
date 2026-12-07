@@ -43,6 +43,7 @@ module.exports = function(RED)
 		this.watchdogFailures = 0;
 		this.starting = false;
 		this.refetchTimeout = null;
+		this.lastResourceLoad = 0;
 
 		// RESOURCE ID PATTERN (NEVER GLOBAL, "test" WOULD BECOME STATEFUL)
 		this.validResourceID = /^[a-zA-Z0-9-]+$/i;
@@ -92,6 +93,7 @@ module.exports = function(RED)
 			if(scope.starting === true || scope.nodeActive === false) { return false; }
 			scope.starting = true;
 			scope.watchdogFailures = 0;
+			scope.lastResourceLoad = Date.now();
 
 			scope.log(RED._("hue-bridge-config.node.initializing", { bridge: config.bridge }));
 			API.init({ config: config })
@@ -303,8 +305,13 @@ module.exports = function(RED)
 						previousState = scope.resources[id];
 					}
 
-					// NO PREVIOUS STATE? -> UNKNOWN RESOURCE, CONTINUE WITH THE NEXT ONE
-					if(!previousState) { continue; }
+					// NO PREVIOUS STATE? -> UNKNOWN RESOURCE. A BRIDGE THAT WAS STILL BOOTING MAY HAVE LEFT IT OUT,
+					// SO RE-READ ALL RESOURCES - AT MOST ONCE A MINUTE AND WITHOUT POSTPONING A PENDING RE-READ
+					if(!previousState)
+					{
+						if(scope.refetchTimeout === null && Date.now() - scope.lastResourceLoad > 60000) { scope.refetchResources(); }
+						continue;
+					}
 
 					// CHECK DIFFERENCES
 					const mergedState = merge.deep(previousState, resource);
@@ -346,6 +353,7 @@ module.exports = function(RED)
 			scope.refetchTimeout = setTimeout(function()
 			{
 				scope.refetchTimeout = null;
+				scope.lastResourceLoad = Date.now();
 				scope.log(RED._("hue-bridge-config.node.resources-changed"));
 
 				scope.getAllResources()

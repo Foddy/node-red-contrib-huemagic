@@ -151,3 +151,81 @@ test('events: the output gate honours skipevents, initevents and onlycommands', 
 		assert.ok(source.includes("scope.lastCommand = null"), node + " has to reset the last command after sending");
 	}
 });
+
+//
+// A BRIDGE THAT IS STILL BOOTING MAY LIST A DEVICE WITHOUT ITS SERVICES (#459)
+const lamp = function() { return { id: "dev-1", type: "device", metadata: { name: "Lamp" }, services: [ { rid: "light-1", rtype: "light" } ] }; };
+const lampLight = function() { return { id: "light-1", type: "light", owner: { rid: "dev-1", rtype: "device" }, on: { on: false } }; };
+const lampEvent = function(on) { return [ { id: "light-1", type: "light", owner: { rid: "dev-1", rtype: "device" }, on: { on: on } } ]; };
+const flush = function() { return new Promise(function(resolve) { setImmediate(resolve); }); };
+
+function listenToEvents(t, bridge)
+{
+	let onEvent = null;
+	const subscribe = API.subscribe;
+	API.subscribe = function(config, callback) { onEvent = callback; return Promise.resolve(true); };
+	t.after(function() { API.subscribe = subscribe; });
+
+	bridge.refreshStatesSSE();
+	return function(updates, eventType) { onEvent(updates, eventType); };
+}
+
+test('events: an event the resource map does not know re-reads the resources from the bridge', async function(t)
+{
+	t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1765000000000 });
+	const bridge = newBridge();
+	const sendEvent = listenToEvents(t, bridge);
+
+	// THE BRIDGE GAVE THE LAMP WITHOUT ITS SERVICES WHEN IT CAME UP MORE THAN A MINUTE AGO
+	bridge.resources = await API.processResources([ lamp() ]);
+	t.mock.timers.tick(61000);
+	bridge.getAllResources = function() { return Promise.resolve([ lamp(), lampLight() ]); };
+
+	let updates = 0;
+	bridge.subscribe("light", "dev-1", function(info) { if(info.suppressMessage === false) { updates += 1; } });
+
+	// THE FIRST EVENT CANNOT BE PLACED, BUT IT HEALS THE MAP
+	sendEvent(lampEvent(true), "update");
+	t.mock.timers.tick(5000);
+	await flush();
+	t.mock.timers.tick(500);
+	await flush();
+
+	// THE RE-READ MAP HAS THE LAMP OFF, SO SWITCHING IT ON IS A CHANGE
+	sendEvent(lampEvent(true), "update");
+	assert.strictEqual(updates, 1, "the lamp has to be heard again without a restart");
+});
+
+test('events: unknown events re-read the resources at most once a minute and never postpone a pending re-read', async function(t)
+{
+	t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1765000000000 });
+	const bridge = newBridge();
+	const sendEvent = listenToEvents(t, bridge);
+
+	// THE SERVICE STAYS UNKNOWN, LIKE A RESOURCE THE BRIDGE NEVER LISTS UNDER ITS OWNER
+	bridge.resources = await API.processResources([ lamp() ]);
+	t.mock.timers.tick(61000);
+	let reads = 0;
+	bridge.getAllResources = function() { reads += 1; return Promise.resolve([ lamp() ]); };
+
+	// A STEADY TRICKLE OF EVENTS MUST NOT KEEP PUSHING THE RE-READ AWAY
+	for(let s = 0; s < 5; s++) { sendEvent(lampEvent(true), "update"); t.mock.timers.tick(1000); }
+	await flush();
+	t.mock.timers.tick(500);
+	await flush();
+	assert.strictEqual(reads, 1, "re-read 5 seconds after the first unknown event");
+
+	// WITHIN THE MINUTE: NO NEW RE-READ
+	sendEvent(lampEvent(true), "update");
+	t.mock.timers.tick(50000);
+	await flush();
+	assert.strictEqual(reads, 1, "at most once a minute");
+
+	// A MINUTE LATER: TRY AGAIN
+	t.mock.timers.tick(10000);
+	sendEvent(lampEvent(true), "update");
+	t.mock.timers.tick(5000);
+	await flush();
+	assert.strictEqual(reads, 2, "the next unknown event after a minute re-reads again");
+	t.mock.timers.tick(500);
+});

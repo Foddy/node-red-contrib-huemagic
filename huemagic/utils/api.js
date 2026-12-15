@@ -335,6 +335,20 @@ function API()
 				resourceList[resource.id] = resource;
 			});
 
+			// A BOOTING BRIDGE MAY LIST A DEVICE WITHOUT ALL OF ITS SERVICES, AND IT NEVER LISTS WHAT BELONGS TO A SERVICE
+			// -> THE OWNER DECIDES WHERE A RESOURCE SITS
+			resources.forEach(function(resource)
+			{
+				const root = resourceList[scope.fullResource(resource, resourceList).id];
+				if(!root || root.id === resource.id) { return; }
+
+				if(!Array.isArray(root["services"])) { root["services"] = []; }
+				if(root["services"].some(function(one) { return one.rid === resource.id; })) { return; }
+
+				// THE LAST ENTRY IS THE FIRST ONE THE NODES LOOK AT, SO A LISTED SERVICE KEEPS THAT PLACE
+				root["services"].unshift({ rid: resource.id, rtype: resource.type });
+			});
+
 			// GET FULL RESOURCES OF EACH OBJECT
 			resources.forEach(function(resource, index)
 			{

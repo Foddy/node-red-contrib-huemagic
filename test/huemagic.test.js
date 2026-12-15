@@ -86,6 +86,33 @@ test('api: a service that is not part of the collection is skipped', async funct
 	assert.deepStrictEqual(processed["dev"].services, {});
 });
 
+test('api: a service belongs to its owner, even when the owner does not list it', async function()
+{
+	const processed = await API.processResources([
+		{ id: "dev", type: "device", services: [ { rid: "zig", rtype: "zigbee_connectivity" } ] },
+		{ id: "zig", type: "zigbee_connectivity", owner: { rid: "dev", rtype: "device" }, status: "connected" },
+		{ id: "svc", type: "light", owner: { rid: "dev", rtype: "device" }, on: { on: true } }
+	]);
+
+	assert.strictEqual(processed["dev"].services.light["svc"].on.on, true);
+	assert.strictEqual(processed["dev"].services.zigbee_connectivity["zig"].status, "connected");
+	assert.deepStrictEqual(processed["_groupsOf"]["svc"], ["dev"]);
+	assert.strictEqual(processed["svc"], undefined, "the light is part of the device and nothing of its own");
+});
+
+test('api: the firmware update of the bridge itself sits behind the bridge', async function()
+{
+	const processed = await API.processResources([
+		{ id: "dev", type: "device", metadata: { name: "Hue Bridge" }, services: [ { rid: "bri", rtype: "bridge" } ] },
+		{ id: "bri", type: "bridge", owner: { rid: "dev", rtype: "device" } },
+		{ id: "upd", type: "device_software_update", owner: { rid: "bri", rtype: "bridge" }, state: "ready_to_install", problems: [] }
+	]);
+
+	const msg = new HueBridgeMessage({ bridgeid: "b1" }, { resources: processed }).msg;
+	assert.strictEqual(msg.payload.softwareUpdates.pending, 1);
+	assert.strictEqual(msg.payload.softwareUpdates.devices[0].name, "Hue Bridge");
+});
+
 test('api: unsubscribing an unknown bridge does not throw', function()
 {
 	assert.doesNotThrow(function() { API.unsubscribe({ id: "never-subscribed" }); });

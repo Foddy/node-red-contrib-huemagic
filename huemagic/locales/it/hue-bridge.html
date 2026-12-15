@@ -87,7 +87,7 @@ I messaggi di stato del nodo «Hue Bridge» sono dinamici. Pur seguendo uno sche
 : users (array [object, ...]): Elenco di tutti gli utenti sul bridge (array di oggetti)
 : updated (string): Momento dell'ultimo aggiornamento della risorsa da parte di HueMagic (ISO 8601)
 : model (object): Contiene le informazioni sul modello del bridge in `id`, `manufacturer` e `name`
-: softwareUpdates (object): Stato del firmware dei dispositivi collegati al bridge in `pending` (numero di dispositivi in attesa di un aggiornamento) e `devices` (elenco di questi dispositivi)
+: softwareUpdates (object): Stato del firmware del bridge e dei dispositivi collegati in `pending` (numero di dispositivi in attesa di un aggiornamento) e `devices` (elenco di questi dispositivi)
 : location (object): Posizione del bridge in `configured`, `sunriseTime`, `sunsetTime` e `dayType`, per quanto il bridge la conosca
 : presence (object): Presenza dei client di geofencing in `atHome` (c'è qualcuno in casa?) e `clients` (elenco dei client con `id`, `name` e `atHome`)
 : wifi (object / boolean): Connessione WiFi dell'Hue Bridge Pro in `status`, `macAddress`, `signalStrength` e `signalValue`, oppure `false` su un bridge senza WiFi

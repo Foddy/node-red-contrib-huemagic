@@ -169,7 +169,7 @@ The status reports of the "Hue Bridge" node are dynamic. Although they follow a 
 | users (array [object, ...]) | List of all users on the bridge (array with objects) |
 | updated (string) | Time of the last update of the resource by HueMagic (ISO 8601) |
 | model (object) | Contains the model information of the bridge under `id`, `manufacturer` and `name` |
-| softwareUpdates (object) | Firmware state of the devices behind the bridge under `pending` (number of devices waiting for an update) and `devices` (list of these devices) |
+| softwareUpdates (object) | Firmware state of the bridge and the devices behind it under `pending` (number of devices waiting for an update) and `devices` (list of these devices) |
 | location (object) | Location of the bridge under `configured`, `sunriseTime`, `sunsetTime` and `dayType`, as far as the bridge knows it |
 | presence (object) | Presence of the geofence clients under `atHome` (is anybody at home?) and `clients` (list of the clients with `id`, `name` and `atHome`) |
 | wifi (object / boolean) | WiFi connection of the Hue Bridge Pro under `status`, `macAddress`, `signalStrength` and `signalValue`, or `false` on a bridge without WiFi |
@@ -1219,7 +1219,13 @@ If the status of the node has changed via a certain command, the entire command 
 
 # Changelog
 
-### v5.2.2 (latest)
+### v5.2.3 (latest)
+
+* A device that sends a new list of its services, as it can happen while the bridge restarts, no longer makes HueMagic lose track of its lights, sensors and buttons. The list replaced everything HueMagic knew about them, so their next events were dropped ([#459](https://github.com/Foddy/node-red-contrib-huemagic/issues/459)) (thx @nlanfran)
+* Lights, sensors and buttons are now found even when the bridge lists their device without them. Before, their first events after a restart of the bridge were lost ([#459](https://github.com/Foddy/node-red-contrib-huemagic/issues/459)) (thx @nlanfran)
+* The "Hue Bridge" node now also reports a waiting firmware update of the bridge itself under `msg.payload.softwareUpdates`, and the regular update check of the bridge no longer makes HueMagic read all resources again ([#459](https://github.com/Foddy/node-red-contrib-huemagic/issues/459)) (thx @nlanfran)
+
+### v5.2.2
 
 * Lights, sensors and switches no longer go silent after the bridge restarts, for example for a firmware update. A bridge that is still starting up can list a device without its lights or sensors, and HueMagic dropped all of their later events without a word until Node-RED was restarted. An event of a resource HueMagic does not know now makes it read all resources of the bridge again, at most once a minute ([#459](https://github.com/Foddy/node-red-contrib-huemagic/issues/459)) (thx @nlanfran)
 

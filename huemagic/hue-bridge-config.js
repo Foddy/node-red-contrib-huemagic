@@ -278,10 +278,21 @@ module.exports = function(RED)
 
 					let previousState = false;
 
+					// THE OWNER IS THE DEVICE ITSELF OR ONE OF ITS SERVICES
+					let targetId = resource["owner"] ? resource["owner"]["rid"] : id;
+					const holders = scope.resources["_groupsOf"] ? scope.resources["_groupsOf"][id] : false;
+					if(!scope.resources[targetId] && holders) { targetId = holders[0]; }
+
+					// A LIST OF SERVICES ONLY NAMES THEM AND WOULD REPLACE THE RESOLVED ONES, BUT IT MAY NAME A NEW ONE
+					if(Array.isArray(resource["services"]))
+					{
+						delete resource["services"];
+						scope.refetchUnknown();
+					}
+
 					// HAS OWNER?
 					if(resource["owner"])
 					{
-						let targetId = resource["owner"]["rid"];
 						const services = scope.resources[targetId] ? scope.resources[targetId]["services"] : false;
 
 						if(services && services[type])
@@ -305,11 +316,10 @@ module.exports = function(RED)
 						previousState = scope.resources[id];
 					}
 
-					// NO PREVIOUS STATE? -> UNKNOWN RESOURCE. A BRIDGE THAT WAS STILL BOOTING MAY HAVE LEFT IT OUT,
-					// SO RE-READ ALL RESOURCES - AT MOST ONCE A MINUTE AND WITHOUT POSTPONING A PENDING RE-READ
+					// NO PREVIOUS STATE? -> UNKNOWN RESOURCE. A BRIDGE THAT WAS STILL BOOTING MAY HAVE LEFT IT OUT
 					if(!previousState)
 					{
-						if(scope.refetchTimeout === null && Date.now() - scope.lastResourceLoad > 60000) { scope.refetchResources(); }
+						scope.refetchUnknown();
 						continue;
 					}
 
@@ -321,8 +331,6 @@ module.exports = function(RED)
 					{
 						if(resource["owner"])
 						{
-							let targetId = resource["owner"]["rid"];
-
 							scope.resources[targetId]["services"][type][id] = mergedState;
 							scope.resources[targetId]["updated"] = currentDateTime;
 
@@ -368,6 +376,12 @@ module.exports = function(RED)
 				})
 				.catch(function(error) { scope.log(error); });
 			}, 5000);
+		}
+
+		// RE-READ FOR A RESOURCE WE DO NOT KNOW - AT MOST ONCE A MINUTE AND WITHOUT POSTPONING A PENDING RE-READ
+		this.refetchUnknown = function()
+		{
+			if(scope.refetchTimeout === null && Date.now() - scope.lastResourceLoad > 60000) { scope.refetchResources(); }
 		}
 
 		// PUSH UPDATED STATE

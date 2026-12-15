@@ -229,3 +229,53 @@ test('events: unknown events re-read the resources at most once a minute and nev
 	assert.strictEqual(reads, 2, "the next unknown event after a minute re-reads again");
 	t.mock.timers.tick(500);
 });
+
+test('events: a device that sends a new list of its services keeps the ones it has', async function(t)
+{
+	t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1765000000000 });
+	const bridge = newBridge();
+	const sendEvent = listenToEvents(t, bridge);
+
+	bridge.resources = await API.processResources([ lamp(), lampLight() ]);
+	t.mock.timers.tick(61000);
+	let reads = 0;
+	bridge.getAllResources = function() { reads += 1; return Promise.resolve([ lamp(), lampLight() ]); };
+
+	let updates = 0;
+	bridge.subscribe("light", "dev-1", function(info) { if(info.suppressMessage === false) { updates += 1; } });
+
+	// THE LIST ONLY NAMES THE SERVICES, IT MUST NOT REPLACE THE RESOLVED ONES
+	sendEvent([ { id: "dev-1", type: "device", services: [ { rid: "light-1", rtype: "light" } ] } ], "update");
+	sendEvent(lampEvent(true), "update");
+	assert.strictEqual(updates, 1, "the light has to be heard right after its device sent the list");
+	assert.strictEqual(bridge.resources["dev-1"].services.light["light-1"].on.on, true);
+
+	// A SERVICE MAY BE NEW, SO THE RESOURCES ARE READ ONCE MORE
+	t.mock.timers.tick(5000);
+	await flush();
+	assert.strictEqual(reads, 1);
+	t.mock.timers.tick(500);
+});
+
+test('events: the update check of the bridge is a known resource and re-reads nothing', async function(t)
+{
+	t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1765000000000 });
+	const bridge = newBridge();
+	const sendEvent = listenToEvents(t, bridge);
+
+	bridge.resources = await API.processResources([
+		{ id: "dev-b", type: "device", services: [ { rid: "bri-1", rtype: "bridge" } ] },
+		{ id: "bri-1", type: "bridge", owner: { rid: "dev-b", rtype: "device" } },
+		{ id: "upd-1", type: "device_software_update", owner: { rid: "bri-1", rtype: "bridge" }, state: "no_update", last_checked: "2026-12-14T18:24:00" }
+	]);
+	t.mock.timers.tick(61000);
+	let reads = 0;
+	bridge.getAllResources = function() { reads += 1; return Promise.resolve([]); };
+
+	sendEvent([ { id: "upd-1", type: "device_software_update", owner: { rid: "bri-1", rtype: "bridge" }, last_checked: "2026-12-15T09:12:00" } ], "update");
+	assert.strictEqual(bridge.resources["dev-b"].services.device_software_update["upd-1"].last_checked, "2026-12-15T09:12:00");
+
+	t.mock.timers.tick(10000);
+	await flush();
+	assert.strictEqual(reads, 0);
+});
